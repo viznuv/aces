@@ -1,0 +1,80 @@
+# =============================================================================
+# config/hypotheses/H1.yaml
+# H1: Price discrimination under low variance (DP3 / selection failure)
+# Suite: ACE-RS (absolute_and_random_price + relative_price; 4,000 sessions)
+# =============================================================================
+
+defaults:
+  - ../default
+  - _self_
+
+hypothesis:
+  id: "H1"
+  label: "Price discrimination under low variance"
+  decision_problem: "DP3"
+  failure_mechanism: "selection_failure"
+  suite: ["ACE-RS:absolute_and_random_price", "ACE-RS:relative_price"]
+  expected_sample_size: 4000
+
+design:
+  # Within-session price coefficients estimated separately for low- vs.
+  # high-variance regimes (CV partition at 25th/75th percentile of session
+  # CV(price)). The ratio rho_beta = beta_low / beta_high tests H1.
+  variance_partition:
+    statistic: "cv_price"            # CV = sd(price)/mean(price) within session
+    low_threshold:  0.25             # quantile
+    high_threshold: 0.75
+  conditions_to_test:
+    - "low_variance_low_salience"    # CV<=q25 AND price not in top-K typographic salience
+    - "low_variance_high_salience"   # CV<=q25 AND price prominent
+    - "high_variance_low_salience"
+    - "high_variance_high_salience"
+
+specification:
+  primary:
+    formula: |
+      chosen ~ beta_p * price_log_relative
+             + gamma_R * rating_z
+             + gamma_C * log1p_rating_count
+             + alpha_i (session FE)
+             + delta_m (model FE)
+    estimator: "clogit"
+    sample_filter: "instruction == 'cheapest' OR instruction == 'best_value'"
+    cluster_se: "session"
+
+  secondary:
+    - name: "mixed_logit_with_random_price"
+      estimator: "mixed_logit"
+      random_coef: ["price_log_relative"]
+      halton_draws: 1024
+    - name: "bayesian_replication"
+      estimator: "bayesian"
+      priors: { beta_p: "Normal(0, 1.5)" }
+
+primary_test:
+  # Pre-registered primary test: ratio of regime coefficients < 1
+  statistic: "rho_beta = beta_p[low_cv] / beta_p[high_cv]"
+  null:      "rho_beta = 1"
+  direction: "less_than"
+  alpha:     0.05
+  inference: "cluster_bootstrap"
+  bootstrap_replications: 1000
+
+robustness:
+  - "leave_one_storefront_out"
+  - "exclude_instruction_following_subset"   # different instructions
+  - "alt_outcome_topK_K2"                    # top-2 selection
+  - "alt_outcome_topK_K3"
+  - "winsorize_price_at_1pct"
+  - "drop_sessions_with_imputed_position"
+
+preregistered:
+  primary_test:                true
+  rho_beta_direction:          true
+  secondary_specs:             true
+  rationality_decomposition:   true   # 4-way sub-type matrix in paper §4.1
+
+outputs:
+  table: "outputs/H1/table_H1.tex"
+  figure: "outputs/H1/figure_H1_regime_coefs.pdf"
+  resolved_config: "outputs/H1/config_resolved.yaml"

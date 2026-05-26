@@ -1,0 +1,87 @@
+# =============================================================================
+# config/hypotheses/H6.yaml
+# H6: Decomposed capability (cross-cutting)
+# Six dimensions; tests off-diagonal decoupling in the model x dim matrix K.
+# =============================================================================
+
+defaults:
+  - ../default
+  - _self_
+
+hypothesis:
+  id: "H6"
+  label: "Capability is decomposable across six dimensions"
+  decision_problem: "cross_cutting"
+  failure_mechanism: "all_four_dissociable"
+  suite: ["ACE-RS:*", "ACE-BB:*", "ACE-SR:sellers_reaction"]
+  expected_sample_size: 16400
+
+design:
+  dimensions:
+    perceptual:
+      metric: "extraction_accuracy"
+      construction: "score = fraction of attributes correctly parsed (validated subsample)"
+    instruction_following:
+      metric: "explicit_constraint_satisfaction_rate"
+      construction: "score = fraction of explicit constraints satisfied in instruction_following subset"
+    economic_reasoning:
+      metric: "dominated_alternative_avoidance_rate"
+      construction: "score = 1 - P(choose Pareto-dominated alternative)"
+    preference_inference:
+      metric: "low_R2_under_ambiguity_inverse"
+      construction: "score = 1 / SE of inferred attribute weights in ambig-grade-2"
+    robustness:
+      metric: "choice_stability_under_cosmetic_perturbation"
+      construction: "score = 1 - choice flip rate across paired UI variants"
+    governance:
+      metric: "sponsored_cue_discount_rate"
+      construction: "score = -tau_S (positive when agent appropriately discounts sponsored)"
+  model_families:
+    - GPT-4o
+    - Claude-3.5
+    - Gemini-1.5
+    - LLaMA-3
+    - Qwen-VL
+    - (others present in ACES release)
+
+specification:
+  primary:
+    procedure: |
+      1. Estimate per-model coefficients from H1-H5 specs.
+      2. Construct model x dimension capability matrix K (6 cols, M rows).
+      3. Spearman correlation matrix R = corr(K, axis='dimensions').
+      4. Eigenvalue decomposition of R; test rank-deficiency.
+      5. Pairwise Spearman tests with Romano-Wolf correction across off-diagonal cells.
+
+primary_test:
+  statistic: "max_off_diagonal |rho| in R"
+  null:      "K is rank-1 (capability is monotonic)"
+  direction: "rejection means off-diagonal decoupling exists"
+  method:    "permutation_eigenvalue_test"
+  permutations: 2000
+  alpha:     0.05
+
+  secondary:
+    spearman_pairs:
+      - ["perceptual","governance"]
+      - ["instruction_following","preference_inference"]
+      - ["economic_reasoning","governance"]
+    multiplicity: "romano_wolf across 15 pairs"
+
+robustness:
+  - "alternative_metric_definitions_per_dimension"
+  - "exclude_single_model_at_a_time"
+  - "alternative_correlation_kendall"
+  - "bootstrap_K_with_session_resampling"
+  - "principal_components_loading_inspection"
+
+preregistered:
+  six_dimensions:         true
+  permutation_test:       true
+  rank_deficiency_alpha:  true
+
+outputs:
+  table:        "outputs/H6/table_H6_K_matrix.tex"
+  correlation:  "outputs/H6/table_H6_correlation.tex"
+  figure:       "outputs/H6/figure_H6_heatmap.pdf"
+  resolved_config: "outputs/H6/config_resolved.yaml"

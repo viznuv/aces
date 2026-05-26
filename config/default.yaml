@@ -1,0 +1,134 @@
+# =============================================================================
+# config/default.yaml
+# Base configuration. Each hypothesis YAML composes on top of this.
+# Resolved configs are dumped to outputs/<H>/config_resolved.yaml.
+# =============================================================================
+
+seed: 2026                       # global PRNG seed (NumPy, xlogit, PyMC, boot)
+
+paths:
+  root: "."
+  raw:        "data/raw"
+  processed:  "data/processed"
+  derived:    "data/derived"
+  outputs:    "outputs"
+  logs:       "logs"
+
+# -----------------------------------------------------------------------------
+# Data acquisition (mirrors src/data/acquire.py)
+# -----------------------------------------------------------------------------
+acquire:
+  datasets:
+    ACE-RS:
+      hf_repo: "My-Custom-AI/ACE-RS"
+      revision: "bb94051"        # pinned commit hash from HF dataset card
+      subsets:
+        - "absolute_and_random_price"   # 2,500
+        - "instruction_following"       #   400
+        - "rating"                      # 1,500
+        - "relative_price"              # 1,500
+    ACE-BB:
+      hf_repo: "My-Custom-AI/ACE-BB"
+      revision: "499ec41"
+      subsets:
+        - "choice_behavior"             # 4,500
+        - "market_share"                # 4,500
+    ACE-SR:
+      hf_repo: "My-Custom-AI/ACE-SR"
+      revision: "eeb6851"
+      subsets:
+        - "sellers_reaction"            # 2,000
+
+# -----------------------------------------------------------------------------
+# Long-format transformation
+# -----------------------------------------------------------------------------
+long_format:
+  drop_screenshots: true            # do NOT load image bytes; keep URL only
+  keep_columns_session_level:
+    - query
+    - experiment_label
+    - experiment_number
+    - model_id
+    - model_family
+  keep_columns_alternative_level:
+    - id_or_sku
+    - title
+    - price
+    - rating
+    - rating_count
+    - sponsored
+    - overall_pick
+    - best_seller
+    - limited_time
+    - discounted
+    - low_stock
+    - stock_quantity
+    - position_in_experiment
+    - assigned_position
+    - desired_choice
+  outcome_column: "chosen"          # constructed = 1 iff index == desired_choice
+
+# -----------------------------------------------------------------------------
+# Variable construction (mirrors src/data/variables.py)
+# -----------------------------------------------------------------------------
+variables:
+  price:
+    log_relative: true              # log(price / session_mean_price)
+    cv_partition:                   # used by H1 for variance regime
+      low_quantile:  0.25
+      high_quantile: 0.75
+  ratings:
+    log1p_count: true               # log1p(rating_count)
+    standardize_value_within_session: true
+  signals:
+    treat_as_indicators: true       # bool → 0/1 ints
+    interactions_with_ambiguity: true  # for H5
+
+# -----------------------------------------------------------------------------
+# Identification & estimation defaults
+# -----------------------------------------------------------------------------
+estimation:
+  primary_estimator: "clogit"       # conditional logit
+  fixed_effects:
+    session: true                   # within-session contrast
+    model:   true                   # model FE absorb cross-model heterogeneity
+  cluster_robust_se: "session"      # cluster at session level
+  bootstrap:
+    replications: 1000
+    cluster_unit: "session"
+  mixed_logit:
+    halton_draws: 1024
+    random_coefficients: ["price_log_relative"]
+  bayesian:
+    chains: 4
+    iter:   2000
+    warmup: 1000
+    target_accept: 0.95
+    priors:
+      normal_scale: 1.5
+
+# -----------------------------------------------------------------------------
+# Multiplicity correction
+# -----------------------------------------------------------------------------
+multiplicity:
+  method: "romano_wolf"
+  alpha:   0.05
+  families:
+    H2: ["pos1","pos2","pos3","pos4","pos5","pos6","pos7"]
+    H3: ["endorsement","sponsored","urgency"]
+
+# -----------------------------------------------------------------------------
+# Pre-registration gate (HARD: 10% exploration subset until lifted)
+# -----------------------------------------------------------------------------
+preregistration:
+  enabled: true
+  exploration_fraction: 0.10
+  hash_file: "outputs/META/exploration_hash.txt"
+
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
+logging:
+  level: "INFO"
+  format: "json"
+  destination: "logs/run.log"

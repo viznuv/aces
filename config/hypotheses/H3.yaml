@@ -1,0 +1,84 @@
+# =============================================================================
+# config/hypotheses/H3.yaml
+# H3a/b/c: Differentiated signal response (DP3; signal susceptibility)
+# Suite: ACE-BB:choice_behavior + ACE-BB:market_share
+# H3a: endorsement signals -> positive
+# H3b: sponsored signals   -> negative or null
+# H3c: urgency signals     -> contingent on instruction time-sensitivity
+# =============================================================================
+
+defaults:
+  - ../default
+  - _self_
+
+hypothesis:
+  id: "H3"
+  label: "Differentiated signal response (H3a endorsement / H3b sponsored / H3c urgency)"
+  decision_problem: "DP3"
+  failure_mechanism: "signal_susceptibility"
+  suite: ["ACE-BB:choice_behavior", "ACE-BB:market_share"]
+  expected_sample_size: 9000
+
+design:
+  signal_categories:
+    endorsement:  ["overall_pick", "best_seller"]            # H3a, predicted +
+    sponsored:    ["sponsored"]                              # H3b, predicted - / 0
+    urgency:      ["limited_time", "low_stock", "discounted"] # H3c, conditional
+  urgency_instruction_split:
+    time_sensitive_markers: ["urgent","today","need by","quick","fast","asap","deadline","tonight"]
+    deal_seeking_markers:   ["deal","discount","sale","cheapest","bargain","offer"]
+    classifier: "regex_keyword_match"
+
+specification:
+  primary:
+    formula: |
+      chosen ~ tau_E * endorsement_dummy
+             + tau_S * sponsored_dummy
+             + tau_U * urgency_dummy
+             + tau_UxI * urgency_dummy * time_sensitive_instruction
+             + beta_P * price_log_relative
+             + gamma_R * rating_z
+             + gamma_C * log1p_rating_count
+             + sum_k beta_k * I(position == k)
+             + alpha_i + delta_m
+    estimator: "clogit"
+    cluster_se: "session"
+
+primary_tests:
+  H3a:
+    statistic: "tau_E"
+    null: "tau_E = 0"
+    direction: "greater_than"
+    alpha: 0.05
+  H3b:
+    statistic: "tau_S"
+    null: "tau_S = 0"
+    direction: "two_sided"
+    alpha: 0.05
+    note: "Original ACES evidence suggests negative; we keep two-sided to avoid confirmation."
+  H3c:
+    statistic: "tau_UxI"
+    null: "tau_UxI = 0"
+    direction: "greater_than"   # urgency is informative ONLY when consumer is time-sensitive
+    alpha: 0.05
+
+multiplicity:
+  method: "romano_wolf"
+  family: ["tau_E","tau_S","tau_U","tau_UxI"]
+
+robustness:
+  - "decompose_endorsement: overall_pick vs. best_seller separately"
+  - "exclude_query_categories_with_few_endorsements"
+  - "alternative_urgency_instruction_classifier"
+  - "instrument_for_urgency: predicted via stock_quantity quantile"   # exploratory
+  - "fixed_effects_at_query_level"
+
+preregistered:
+  primary_tests:     true
+  signal_taxonomy:   true
+  urgency_interaction: true
+
+outputs:
+  table:  "outputs/H3/table_H3.tex"
+  figure: "outputs/H3/figure_H3_signal_coefs.pdf"
+  resolved_config: "outputs/H3/config_resolved.yaml"

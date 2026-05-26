@@ -1,0 +1,67 @@
+# =============================================================================
+# config/hypotheses/H2.yaml
+# H2: Position effects (DP1 / perceptual salience failure)
+# Suite: ACE-BB:choice_behavior (4,500 sessions, 8 positions in 2x4 grid)
+# =============================================================================
+
+defaults:
+  - ../default
+  - _self_
+
+hypothesis:
+  id: "H2"
+  label: "Position effects"
+  decision_problem: "DP1"
+  failure_mechanism: "perceptual_salience_failure"
+  suite: ["ACE-BB:choice_behavior"]
+  expected_sample_size: 4500
+
+design:
+  # Position is exogenously randomized in ACE-BB. Omitted category is pos=0.
+  # We estimate 7 position indicators plus interaction with ordinality_present.
+  position_levels: [0, 1, 2, 3, 4, 5, 6, 7]
+  reference_level: 0
+  ordinality_moderator:
+    name: "ordinality_present"
+    construction: "based on storefront layout variant (numerals visible)"
+    note: "If ACES does not include numeral variants, this moderator is set to 1 for all and analysis is single-arm."
+
+specification:
+  primary:
+    formula: |
+      chosen ~ sum_{k=1..7} beta_k * I(position == k)
+             + gamma_P * price_log_relative
+             + gamma_R * rating_z
+             + gamma_C * log1p_rating_count
+             + gamma_S * sponsored + gamma_O * overall_pick + gamma_B * best_seller
+             + alpha_i (session FE)
+             + delta_m (model FE)
+    estimator: "clogit"
+    cluster_se: "session"
+
+primary_test:
+  statistic: "joint F (Wald) on {beta_1,...,beta_7} = 0"
+  null:      "all position indicators jointly zero"
+  alpha:     0.05
+  multiplicity:
+    method: "romano_wolf"
+    family: ["beta_1","beta_2","beta_3","beta_4","beta_5","beta_6","beta_7"]
+    one_sided: true
+    direction: "decreasing in position rank"
+
+robustness:
+  - "leave_one_model_out"
+  - "alt_position_definition_assigned_vs_inexperiment"
+  - "interaction_with_query_category"
+  - "non_parametric_choice_share_by_position"
+  - "permutation_test_under_randomization"
+
+preregistered:
+  primary_test:      true
+  position_family:   true
+  romano_wolf:       true
+
+outputs:
+  table:  "outputs/H2/table_H2.tex"
+  figure: "outputs/H2/figure_H2_position_premium.pdf"
+  resolved_config: "outputs/H2/config_resolved.yaml"

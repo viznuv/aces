@@ -1,0 +1,81 @@
+# =============================================================================
+# config/hypotheses/H7.yaml
+# H7: Agent-induced demand concentration with three-mechanism decomposition
+# Suites: ACE-BB:market_share (primary) + ACE-SR:sellers_reaction (optimization arm)
+# =============================================================================
+
+defaults:
+  - ../default
+  - _self_
+
+hypothesis:
+  id: "H7"
+  label: "Agent-induced demand concentration; mechanism decomposition"
+  decision_problem: "market_level"
+  failure_mechanism: "loyalty_ambiguity_emergent"
+  suite: ["ACE-BB:market_share", "ACE-SR:sellers_reaction"]
+  expected_sample_size: 6500
+
+design:
+  concentration_metrics:
+    - "HHI = sum_p s_p^2  (s_p = selection share of product p in experimental cell)"
+    - "N_eff = 1 / sum_p s_p^2"
+    - "Top1 = max_p s_p"
+    - "Top3 = sum of three largest s_p"
+  counterfactual_human:
+    method: "calibrated_human_choice_model"
+    calibration_source: "Chevalier-Mayzlin / Ursu coefficients from published meta-analysis"
+    target: "produce s_p^human conditional on identical choice set"
+    note: |
+      The human counterfactual is *not* estimated jointly with agent data
+      (no contamination). It is constructed from external calibration and
+      used solely as a comparator for headline concentration delta.
+
+  three_mechanism_decomposition:
+    model_homogeneity:
+      design: "Within (instruction, storefront) cells, compare cross-model
+               selection variance to within-model resampling variance."
+      identifying_assumption: "Same model, same input -> approximately same output;
+                                 cross-model variance captures genuine model heterogeneity."
+    interface_homogeneity:
+      design: "Hold model constant, vary interface variant; compare
+               cross-interface variance to model-only variance."
+      requires: "interface variant labels in ACES dataset"
+    optimization_homogeneity:
+      design: "Use ACE-SR:sellers_reaction; compare pre- vs. post- listing
+               optimization concentration."
+      identifying_assumption: "Listing optimization is the *only* difference
+                                  between pre- and post- arms."
+
+specification:
+  decomposition:
+    HHI_total = HHI_baseline_human + d_model + d_interface + d_optimization + epsilon
+  inference: "cluster_bootstrap at experiment_cell level; 1000 reps"
+
+primary_tests:
+  total_gap:
+    statistic: "HHI_agent - HHI_human"
+    null:      "0"
+    direction: "greater_than"
+  decomposition_shares:
+    - "share_model         = d_model / (HHI_agent - HHI_human)"
+    - "share_interface     = d_interface / total"
+    - "share_optimization  = d_optimization / total"
+  alpha: 0.05
+
+robustness:
+  - "alternative_concentration_indices (Theil entropy, Gini of shares)"
+  - "alternative_counterfactual_calibrations"
+  - "leave_one_query_category_out"
+  - "subsample_by_model_family"
+  - "drop_seller_reaction_arm_and_present_only_2-mechanism_decomp"
+
+preregistered:
+  total_gap_test:           true
+  three_mechanism_decomp:   true
+  bootstrap_inference:      true
+
+outputs:
+  table:  "outputs/H7/table_H7_decomposition.tex"
+  figure: "outputs/H7/figure_H7_concentration.pdf"
+  resolved_config: "outputs/H7/config_resolved.yaml"

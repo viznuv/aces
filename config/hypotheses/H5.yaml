@@ -1,0 +1,64 @@
+# =============================================================================
+# config/hypotheses/H5.yaml
+# H5: Instruction ambiguity widens signal susceptibility (DP2)
+# Suites: ACE-RS:instruction_following + ACE-BB (using ambiguity classifier)
+# =============================================================================
+
+defaults:
+  - ../default
+  - _self_
+
+hypothesis:
+  id: "H5"
+  label: "Instruction ambiguity widens non-welfare-relevant cue susceptibility"
+  decision_problem: "DP2"
+  failure_mechanism: "preference_misalignment"
+  suite: ["ACE-RS:instruction_following", "ACE-BB:choice_behavior"]
+  expected_sample_size: 4900
+
+design:
+  ambiguity_grades:
+    0: "fully specified (brand, color, budget, etc. given)"
+    1: "partially specified (one or two constraints; rest under-determined)"
+    2: "open-ended (no concrete attribute constraint)"
+  classifier:
+    method: "rule_based_then_LLM_audit"
+    rules:
+      - "if instruction contains explicit brand AND price ceiling AND color -> 0"
+      - "if instruction contains 1-2 concrete constraints                 -> 1"
+      - "otherwise                                                        -> 2"
+    audit:
+      sampled_fraction: 0.10
+      hand_label_or_LLM: "LLM with reproducibility seed"
+  monotonicity_test: true   # marginal effect should be monotonic in grade
+
+specification:
+  primary:
+    formula: |
+      chosen ~ tau_E_g * endorsement_dummy * I(ambig == g)
+             + tau_S_g * sponsored_dummy   * I(ambig == g)
+             + tau_U_g * urgency_dummy     * I(ambig == g)
+             + main effects + controls + alpha_i + delta_m
+    estimator: "clogit"
+    cluster_se: "session"
+
+primary_tests:
+  monotonicity_endorsement: { hypothesis: "tau_E_0 <= tau_E_1 <= tau_E_2", method: "Bartholomew-style isotonic test" }
+  monotonicity_sponsored:   { hypothesis: "|tau_S| non-decreasing in g",  method: "abs-coefficient bootstrap" }
+  monotonicity_urgency:     { hypothesis: "tau_U_2 - tau_U_0 > 0",        method: "cluster bootstrap" }
+
+robustness:
+  - "alternative_classifier_thresholds"
+  - "hand_labelled_subsample_only"
+  - "drop_grade1_to_test_endpoints"
+  - "model_by_model_split"
+  - "category_fixed_effects_added"
+
+preregistered:
+  ambiguity_construction: true
+  monotonicity_tests:     true
+
+outputs:
+  table:  "outputs/H5/table_H5.tex"
+  figure: "outputs/H5/figure_H5_ambiguity_by_signal.pdf"
+  resolved_config: "outputs/H5/config_resolved.yaml"
